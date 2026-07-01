@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RBS → Digitone</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg:      #0d0d0f;
+    --surface: #141417;
+    --panel:   #1a1a1f;
+    --border:  #2a2a32;
+    --dim:     #3a3a45;
+    --muted:   #666680;
+    --text:    #c8c8d8;
+    --bright:  #eeeef8;
+    --accent:  #e84040;
+    --amber:   #f0a020;
+    --cyan:    #30c8a0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    min-height: 100vh;
+  }
+
+  header {
+    padding: 24px 32px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo-sup { font-size: 9px; letter-spacing: 4px; color: var(--muted); margin-bottom: 4px; }
+  .logo-title { font-size: 20px; font-weight: 600; color: var(--bright); letter-spacing: 1px; }
+  .logo-title span { color: var(--accent); }
+  .logo-sub { font-size: 10px; color: var(--muted); margin-top: 3px; letter-spacing: 2px; }
+
+  /* DROP ZONE */
+  #drop-zone {
+    margin: 32px;
+    border: 1px dashed var(--dim);
+    border-radius: 4px;
+    padding: 44px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    position: relative;
+  }
+  #drop-zone:hover, #drop-zone.drag { border-color: var(--accent); background: #1a0808; }
+  #drop-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-icon { font-size: 28px; margin-bottom: 10px; opacity: .4; }
+  .drop-label { font-size: 12px; color: var(--muted); letter-spacing: 2px; margin-bottom: 5px; }
+  .drop-sub { font-size: 10px; color: var(--dim); letter-spacing: 1px; }
+
+  /* SONG INFO */
+  #song-info {
+    display: none;
+    margin: 0 32px 20px;
+    padding: 12px 18px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    align-items: center;
+    gap: 28px;
+    flex-wrap: wrap;
+  }
+  .info-item { display: flex; flex-direction: column; gap: 2px; }
+  .info-label { font-size: 9px; letter-spacing: 3px; color: var(--muted); }
+  .info-val { font-size: 13px; color: var(--bright); font-weight: 500; }
+
+  /* LEGEND */
+  #legend {
+    display: none;
+    margin: 0 32px 16px;
+    gap: 18px;
+    flex-wrap: wrap;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+  .leg { display: flex; align-items: center; gap: 6px; }
+  .leg-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  /* PARALLEL GRID */
+  #parallel-wrap {
+    display: none;
+    margin: 0 32px 32px;
+  }
+
+  /* Column headers */
+  .col-headers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .col-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
+  .col-seq-label { font-size: 9px; letter-spacing: 4px; color: var(--muted); }
+  .col-seq-name  { font-size: 15px; font-weight: 600; color: var(--bright); letter-spacing: 2px; }
+  .col-seq-count { margin-left: auto; font-size: 10px; color: var(--muted); }
+
+  /* Pattern rows */
+  .pattern-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .pattern-block {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .pattern-block.empty-slot {
+    border-color: var(--dim);
+    opacity: 0.3;
+  }
+
+  .pattern-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .pat-slot { font-size: 9px; letter-spacing: 3px; color: var(--accent); min-width: 28px; }
+  .pat-slot.b-slot { color: var(--cyan); }
+  .pat-bar { flex: 1; display: flex; gap: 2px; }
+
+  .pat-pip {
+    flex: 1;
+    height: 12px;
+    border-radius: 1px;
+    background: var(--bg);
+    border: 1px solid var(--dim);
+    position: relative;
+  }
+  .pat-pip.active   { background: var(--cyan); border-color: var(--cyan); }
+  .pat-pip.acc      { background: var(--accent); border-color: var(--accent); }
+  .pat-pip.sld      { border-bottom: 2px solid var(--amber); }
+  .pat-pip.both     { background: var(--accent); border-color: var(--accent); border-bottom: 2px solid var(--amber); }
+  .pat-pip.oct-low::after  { content:''; position:absolute; width:3px;height:3px;border-radius:50%;background:#555;bottom:1px;left:50%;transform:translateX(-50%); }
+  .pat-pip.oct-high::after { content:''; position:absolute; width:3px;height:3px;border-radius:50%;background:var(--bright);bottom:1px;left:50%;transform:translateX(-50%); }
+
+  .step-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .step-table th {
+    padding: 4px 10px;
+    text-align: left;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    font-weight: 400;
+  }
+  .step-table td { padding: 4px 10px; border-bottom: 1px solid #1e1e24; }
+  .step-table tr:last-child td { border-bottom: none; }
+  .step-table tr:hover td { background: #ffffff05; }
+
+  .td-num  { color: var(--dim); width: 30px; }
+  .td-note { color: var(--bright); font-weight: 500; }
+  .td-rest { color: var(--dim); }
+  .td-digi { color: var(--cyan); }
+  .td-digi.b-col { color: #30a8c8; }
+
+  .badge { display:inline-block; font-size:9px; padding:1px 4px; border-radius:2px; margin-left:3px; font-weight:500; }
+  .badge-acc { background:#e840401a; color:var(--accent); border:1px solid #e8404030; }
+  .badge-sld { background:#f0a0201a; color:var(--amber); border:1px solid #f0a02030; }
+
+  .slot-label-empty {
+    padding: 16px 14px;
+    color: var(--dim);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-align: center;
+  }
+
+  /* EXPORT */
+  #export-wrap {
+    display: none;
+    margin: 0 32px 40px;
+  }
+  .export-head { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+  .export-label { font-size:9px; letter-spacing:4px; color:var(--muted); }
+  .btn {
+    font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:2px;
+    padding:5px 14px; background:transparent; border:1px solid var(--dim);
+    color:var(--muted); border-radius:2px; cursor:pointer; transition:all .15s;
+  }
+  .btn:hover { border-color:var(--accent); color:var(--bright); }
+  .btn.ok { border-color:var(--cyan); color:var(--cyan); }
+  #export-text {
+    background:var(--surface); border:1px solid var(--border); border-radius:4px;
+    padding:18px; font-size:11px; line-height:1.8; color:var(--text);
+    white-space:pre; overflow-x:auto; max-height:340px; overflow-y:auto;
+  }
+
+  ::-webkit-scrollbar { width:4px; height:4px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--dim); border-radius:2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-sup">propellerhead</div>
+  <div class="logo-title">RB-338 <span>→</span> Digitone</div>
+  <div class="logo-sub">303-A  ·  303-B  parallel view</div>
+</header>
+
+<div id="drop-zone">
+  <input type="file" id="file-input" accept=".rbs">
+  <div class="drop-icon">⊡</div>
+  <div class="drop-label">drop .rbs file here or click to browse</div>
+  <div class="drop-sub">both 303 sequencers shown side by side per pattern slot</div>
+</div>
+
+<div id="song-info">
+  <div class="info-item"><div class="info-label">FILE</div><div class="info-val" id="info-name">—</div></div>
+  <div class="info-item"><div class="info-label">303-A</div><div class="info-val" id="info-a">—</div></div>
+  <div class="info-item"><div class="info-label">303-B</div><div class="info-val" id="info-b">—</div></div>
+  <div class="info-item"><div class="info-label">SLOTS SHOWN</div><div class="info-val" id="info-total">—</div></div>
+</div>
+
+<div id="legend">
+  <div class="leg"><div class="leg-dot" style="background:var(--cyan)"></div> active</div>
+  <div class="leg"><div class="leg-dot" style="background:var(--accent)"></div> accent</div>
+  <div class="leg"><div class="leg-dot" style="background:transparent;border:2px solid var(--amber)"></div> slide</div>
+  <div class="leg"><div class="leg-dot" style="background:transparent;border:2px solid var(--dim)"></div> rest</div>
+  <div class="leg">● oct low &nbsp; ○ oct high</div>
+</div>
+
+<div id="parallel-wrap"></div>
+
+<div id="export-wrap">
+  <div class="export-head">
+    <span class="export-label">EXPORT → DIGITONE</span>
+    <button class="btn" id="btn-copy" onclick="copyExport()">copy all</button>
+    <button class="btn" id="btn-midi" onclick="exportMidi()">export midi</button>
+    <button class="btn" id="btn-reset" onclick="resetState()" style="margin-left:auto;border-color:var(--dim);color:var(--muted)">↩ load new</button>
+  </div>
+  <div id="export-text"></div>
+</div>
+
+<script>
+const NOTES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const BANKS = ['A','B','C','D'];
+
+// ── PARSER ────────────────────────────────────────────────────────────────
+
+function find303Chunks(buffer) {
+  const view = new DataView(buffer);
+  const chunks = [];
+  for (let i = 0; i < buffer.byteLength - 8; i++) {
+    if (view.getUint8(i)===0x33 && view.getUint8(i+1)===0x30 &&
+        view.getUint8(i+2)===0x33 && view.getUint8(i+3)===0x20) {
+      const size = view.getUint32(i + 4, false);
+      if (size === 1097) {
+        const payload = new Uint8Array(buffer, i + 8 + 9, 1088);
+        chunks.push(Array.from(payload));
+      }
+    }
+  }
+  return chunks;
+}
+
+function decodePatterns(payload) {
+  const patterns = [];
+  for (let p = 0; p < 32; p++) {
+    const base = p * 34;
+    const steps = [];
+    let hasContent = false;
+    for (let s = 0; s < 16; s++) {
+      const noteIdx = payload[base + 2 + s*2];
+      const flags   = payload[base + 3 + s*2];
+      const rest    = !!(flags & 16);
+      const octLow  = !!(flags & 8);
+      const octHigh = !!(flags & 4);
+      const accent  = !!(flags & 2);
+      const slide   = !!(flags & 1);
+      const octave  = octLow ? 0 : octHigh ? 2 : 1;
+      const note    = NOTES[noteIdx] || 'C';
+      if (!rest) hasContent = true;
+      steps.push({ note, octave, accent, slide, rest });
+    }
+    const bank = BANKS[Math.floor(p / 8)];
+    const num  = (p % 8) + 1;
+    patterns.push({ slot: `${bank}${num}`, steps, hasContent });
+  }
+  return patterns;
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────
+
+function pipsHtml(steps) {
+  return steps.map(s => {
+    if (s.rest) return '<div class="pat-pip"></div>';
+    let cls = 'pat-pip';
+    if (s.accent && s.slide) cls += ' both';
+    else if (s.accent) cls += ' acc';
+    else if (s.slide)  cls += ' sld';
+    else cls += ' active';
+    if (s.octave === 0) cls += ' oct-low';
+    if (s.octave === 2) cls += ' oct-high';
+    return `<div class="${cls}"></div>`;
+  }).join('');
+}
+
+function stepTableHtml(steps, isB) {
+  const digiClass = isB ? 'td-digi b-col' : 'td-digi';
+  const rows = steps.map((s, i) => {
+    const num = String(i+1).padStart(2,'0');
+    if (s.rest) {
+      return `<tr>
+        <td class="td-num">${num}</td>
+        <td class="td-rest td-note">—</td>
+        <td class="td-rest ${digiClass}">rest</td>
+      </tr>`;
+    }
+    const accB = s.accent ? '<span class="badge badge-acc">ACC</span>' : '';
+    const sldB = s.slide  ? '<span class="badge badge-sld">SLD</span>' : '';
+    const digiNote = `${s.note}${s.octave + 1}`;
+    const digiAcc  = s.accent ? ' v127' : ' v100';
+    const digiSld  = s.slide  ? ' leg' : '';
+    return `<tr>
+      <td class="td-num">${num}</td>
+      <td class="td-note">${s.note}${s.octave}${accB}${sldB}</td>
+      <td class="${digiClass}">${digiNote}${digiAcc}${digiSld}</td>
+    </tr>`;
+  }).join('');
+
+  return `<table class="step-table">
+    <thead><tr>
+      <th>ST</th><th>NOTE</th><th>DIGITONE</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function patternBlock(pat, isB, isEmpty) {
+  if (isEmpty) {
+    return `<div class="pattern-block empty-slot">
+      <div class="pattern-head">
+        <div class="pat-slot ${isB?'b-slot':''}">${pat.slot}</div>
+        <div class="pat-bar">${pipsHtml(pat.steps)}</div>
+      </div>
+      <div class="slot-label-empty">empty</div>
+    </div>`;
+  }
+  return `<div class="pattern-block">
+    <div class="pattern-head">
+      <div class="pat-slot ${isB?'b-slot':''}">${pat.slot}</div>
+      <div class="pat-bar">${pipsHtml(pat.steps)}</div>
+    </div>
+    ${stepTableHtml(pat.steps, isB)}
+  </div>`;
+}
+
+function renderParallel(patternsA, patternsB) {
+  const wrap = document.getElementById('parallel-wrap');
+  wrap.innerHTML = '';
+  wrap.style.display = 'block';
+
+  const countA = patternsA.filter(p=>p.hasContent).length;
+  const countB = patternsB.filter(p=>p.hasContent).length;
+
+  // Column headers
+  const colHeaders = document.createElement('div');
+  colHeaders.className = 'col-headers';
+  colHeaders.innerHTML = `
+    <div class="col-head">
+      <span class="col-seq-label">seq</span>
+      <span class="col-seq-name">303-A</span>
+      <span class="col-seq-count">${countA} pattern${countA!==1?'s':''}</span>
+    </div>
+    <div class="col-head">
+      <span class="col-seq-label">seq</span>
+      <span class="col-seq-name" style="color:var(--cyan)">303-B</span>
+      <span class="col-seq-count">${countB} pattern${countB!==1?'s':''}</span>
+    </div>`;
+  wrap.appendChild(colHeaders);
+
+  // Show rows only for slots where at least one side has content
+  for (let i = 0; i < 32; i++) {
+    const pA = patternsA[i];
+    const pB = patternsB[i] || { slot: pA.slot, steps: Array(16).fill({note:'C',octave:1,accent:false,slide:false,rest:true}), hasContent: false };
+
+    if (!pA.hasContent && !pB.hasContent) continue;
+
+    const row = document.createElement('div');
+    row.className = 'pattern-row';
+    row.innerHTML =
+      patternBlock(pA, false, !pA.hasContent) +
+      patternBlock(pB, true,  !pB.hasContent);
+    wrap.appendChild(row);
+  }
+}
+
+// ── EXPORT TEXT ───────────────────────────────────────────────────────────
+
+function buildExport(filename, pA, pB) {
+  const bar = '═'.repeat(56);
+  const lines = [bar, `  RB-338 → DIGITONE     ${filename}`, bar, ''];
+
+  for (let i = 0; i < 32; i++) {
+    const a = pA[i], b = pB[i];
+    if (!a.hasContent && (!b || !b.hasContent)) continue;
+
+    lines.push(`  ── SLOT ${a.slot} ${'─'.repeat(40)}`);
+    lines.push(`  ${'ST'.padEnd(4)}  ${'303-A'.padEnd(18)}  303-B`);
+    lines.push(`  ${'──'.padEnd(4)}  ${'─────'.padEnd(18)}  ─────`);
+
+    for (let s = 0; s < 16; s++) {
+      const sa = a.steps[s];
+      const sb = b ? b.steps[s] : null;
+      const num = String(s+1).padStart(2,' ');
+
+      const fmtStep = (st) => {
+        if (!st || st.rest) return '─'.padEnd(18);
+        const note = `${st.note}${st.octave}`;
+        const flags = (st.accent?'ACC':'') + (st.slide?' SLD':'');
+        const digi = `${st.note}${st.octave+1} ${st.accent?'v127':'v100'}${st.slide?' leg':''}`;
+        return `${note} ${flags.padEnd(7)} ${digi}`.padEnd(18);
+      };
+
+      lines.push(`  ${num}    ${fmtStep(sa)}  ${fmtStep(sb)}`);
+    }
+    lines.push('');
+  }
+
+  lines.push(bar);
+  lines.push('  ACC → vel 127  |  SLD → legato/portamento  |  oct Digitone = ReBirth +1');
+  lines.push(bar);
+  return lines.join('\n');
+}
+
+// ── MAIN ──────────────────────────────────────────────────────────────────
+
+let currentExport = '';
+
+function processFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    const buffer = e.target.result;
+    const chunks = find303Chunks(buffer);
+    if (!chunks.length) {
+      alert('No 303 patterns found in this file.');
+      return;
+    }
+
+    const pA = decodePatterns(chunks[0]);
+    const pB = chunks.length > 1 ? decodePatterns(chunks[1]) : pA.map(p => ({...p, hasContent:false, steps:p.steps.map(s=>({...s,rest:true}))}));
+
+    const cA = pA.filter(p=>p.hasContent).length;
+    const cB = pB.filter(p=>p.hasContent).length;
+    const shownSlots = pA.filter((_,i)=>pA[i].hasContent||pB[i].hasContent).length;
+
+    // Info bar
+    const si = document.getElementById('song-info');
+    si.style.display = 'flex';
+    document.getElementById('info-name').textContent = file.name.replace(/\.rbs$/i,'');
+    document.getElementById('info-a').textContent = `${cA} pattern${cA!==1?'s':''}`;
+    document.getElementById('info-b').textContent = `${cB} pattern${cB!==1?'s':''}`;
+    document.getElementById('info-total').textContent = shownSlots;
+
+    document.getElementById('legend').style.display = 'flex';
+
+    renderParallel(pA, pB);
+    window._pA = pA; window._pB = pB; window._filename = file.name.replace(/\.rbs$/i,"");
+
+    currentExport = buildExport(file.name.replace(/\.rbs$/i,''), pA, pB);
+    document.getElementById('export-text').textContent = currentExport;
+    document.getElementById('export-wrap').style.display = 'block';
+
+    document.getElementById('drop-zone').style.display = 'none';
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function copyExport() {
+  navigator.clipboard.writeText(currentExport).then(() => {
+    const btn = document.getElementById('btn-copy');
+    btn.textContent = 'copied ✓'; btn.classList.add('ok');
+    setTimeout(() => { btn.textContent = 'copy all'; btn.classList.remove('ok'); }, 2000);
+  });
+}
+
+document.getElementById('file-input').addEventListener('change', e => {
+  if (e.target.files[0]) processFile(e.target.files[0]);
+});
+
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f && f.name.toLowerCase().endsWith('.rbs')) processFile(f);
+});
+
+// ── MIDI EXPORT ───────────────────────────────────────────────────────────
+
+function writeMidi(pA, pB, filename) {
+  // Standard MIDI file, format 1 (multi-track)
+  // 2 tracks: 303-A (ch1) and 303-B (ch2)
+  // 480 TPQN, 120 BPM → 500000 μs/beat, 16th note = 120 ticks
+
+  const TPQN     = 480;
+  const TEMPO    = 500000;  // 120 BPM
+  const STEP_LEN = TPQN / 4;  // 16th note = 120 ticks
+  const NOTE_LEN = STEP_LEN - 1;  // slightly less than a step (legato overrides below)
+
+  // Velocity mapping
+  const VEL_NORM   = 100;
+  const VEL_ACCENT = 127;
+
+  // ReBirth octave 0→MIDI octave 2 (C0=24), 1→3 (C1=36), 2→4 (C2=48)
+  // ReBirth "oct 0" lowest = C (MIDI 36), "oct 1" = C (MIDI 48), "oct 2" = C (MIDI 60)
+  function toMidiNote(note, octave) {
+    const noteIdx = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'].indexOf(note);
+    return 36 + octave * 12 + noteIdx;
+  }
+
+  function varLen(n) {
+    if (n < 128) return [n];
+    const bytes = [];
+    let v = n;
+    bytes.unshift(v & 0x7F); v >>= 7;
+    while (v > 0) { bytes.unshift((v & 0x7F) | 0x80); v >>= 7; }
+    return bytes;
+  }
+
+  function buildTrack(patterns, channel) {
+    const events = [];  // [absoluteTick, [...bytes]]
+    let absoluteTick = 0;
+
+    for (const pat of patterns) {
+      if (!pat.hasContent) { absoluteTick += STEP_LEN * 16; continue; }
+
+      for (let s = 0; s < 16; s++) {
+        const step = pat.steps[s];
+        if (step.rest) { absoluteTick += STEP_LEN; continue; }
+
+        const midiNote = toMidiNote(step.note, step.octave);
+        const vel = step.accent ? VEL_ACCENT : VEL_NORM;
+        const noteLen = step.slide ? STEP_LEN * 2 : NOTE_LEN;  // slide = double length for legato feel
+
+        events.push([absoluteTick,           [0x90 | channel, midiNote, vel]]);
+        events.push([absoluteTick + noteLen, [0x80 | channel, midiNote, 0]]);
+
+        absoluteTick += STEP_LEN;
+      }
+    }
+
+    // Sort by tick
+    events.sort((a,b) => a[0] - b[0]);
+
+    // Convert to delta time bytes
+    const trackBytes = [];
+    let lastTick = 0;
+
+    for (const [tick, msg] of events) {
+      const delta = tick - lastTick;
+      lastTick = tick;
+      trackBytes.push(...varLen(delta), ...msg);
+    }
+
+    // End of track
+    trackBytes.push(0, 0xFF, 0x2F, 0x00);
+
+    return trackBytes;
+  }
+
+  function buildTempoTrack() {
+    // Track 0: tempo event only
+    const bytes = [];
+    // Delta 0
+    bytes.push(0);
+    // Tempo meta event
+    bytes.push(0xFF, 0x51, 0x03);
+    bytes.push((TEMPO >> 16) & 0xFF, (TEMPO >> 8) & 0xFF, TEMPO & 0xFF);
+    // End of track
+    bytes.push(0, 0xFF, 0x2F, 0x00);
+    return bytes;
+  }
+
+  function u16(n) { return [(n >> 8) & 0xFF, n & 0xFF]; }
+  function u32(n) { return [(n >> 24)&0xFF, (n>>16)&0xFF, (n>>8)&0xFF, n&0xFF]; }
+
+  const tempoTrack = buildTempoTrack();
+  const trackA = buildTrack(pA.filter(p=>p.hasContent), 0);
+  const trackB = buildTrack(pB.filter(p=>p.hasContent), 1);
+
+  const tracks = [tempoTrack, trackA, trackB];
+
+  // MThd header
+  const header = [
+    0x4D,0x54,0x68,0x64,  // MThd
+    ...u32(6),             // header length
+    ...u16(1),             // format 1
+    ...u16(tracks.length), // num tracks
+    ...u16(TPQN)           // TPQN
+  ];
+
+  const allBytes = [...header];
+  for (const trk of tracks) {
+    allBytes.push(0x4D,0x54,0x72,0x6B); // MTrk
+    allBytes.push(...u32(trk.length));
+    allBytes.push(...trk);
+  }
+
+  const blob = new Blob([new Uint8Array(allBytes)], { type: 'audio/midi' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `${filename}.mid`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportMidi() {
+  if (!window._pA || !window._pB) return;
+  writeMidi(window._pA, window._pB, window._filename || 'rbs-export');
+  const btn = document.getElementById('btn-midi');
+  btn.textContent = 'downloading ✓'; btn.classList.add('ok');
+  setTimeout(() => { btn.textContent = 'export midi'; btn.classList.remove('ok'); }, 2000);
+}
+
+
+// ── RESET ─────────────────────────────────────────────────────────────────
+
+function resetState() {
+  // Hide all result elements
+  document.getElementById('song-info').style.display     = 'none';
+  document.getElementById('legend').style.display        = 'none';
+  document.getElementById('parallel-wrap').style.display = 'none';
+  document.getElementById('export-wrap').style.display   = 'none';
+
+  // Clear dynamic content
+  document.getElementById('parallel-wrap').innerHTML = '';
+  document.getElementById('export-text').textContent = '';
+
+  // Reset info values
+  ['info-name','info-a','info-b','info-total'].forEach(id => {
+    document.getElementById(id).textContent = '—';
+  });
+
+  // Clear globals
+  window._pA = null; window._pB = null; window._filename = null;
+
+  // Reset file input so same file can be re-loaded
+  const fi = document.getElementById('file-input');
+  fi.value = '';
+
+  // Show drop zone again
+  document.getElementById('drop-zone').style.display = 'block';
+
+  // Scroll to top
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+</script>
+</body>
+</html>
